@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Météo Dashboard Pro</title>
+
+    <style>
+        :root {
+            --primary: #2563eb;
+            --primary-light: #dbeafe;
+            --bg: #f8fafc;
+            --card: #ffffff;
+            --text-main: #1e293b;
+            --text-muted: #64748b;
+            --border: #e2e8f0;
+            --success: #10b981;
+            --danger: #ef4444;
+        }
+
+        * {
+            box-sizing: border-box;
+            transition: all 0.2s ease;
+        }
+
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg);
+            color: var(--text-main);
+            line-height: 1.5;
+        }
+
+        header {
+            max-width: 1200px;
+            margin: 0 auto 30px auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: var(--text-main);
+        }
+
+        .status-badge {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.85rem;
+            padding: 6px 12px;
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 20px;
+            font-weight: 500;
+        }
+
+        .dot {
+            height: 8px;
+            width: 8px;
+            background-color: #ccc;
+            border-radius: 50%;
+            display: inline-block;
+        }
+
+        .dot.connected {
+            background-color: var(--success);
+            box-shadow: 0 0 8px var(--success);
+        }
+
+        .dot.error {
+            background-color: var(--danger);
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: 1fr 2fr;
+            gap: 24px;
+        }
+
+        @media (max-width: 900px) {
+            .container {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+            overflow: hidden;
+        }
+
+        .card-header {
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--border);
+            font-weight: 600;
+            color: var(--text-main);
+            background: #fff;
+        }
+
+        /* Tableau Style */
+        .table-wrapper {
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+        }
+
+        th {
+            background: #fdfdfd;
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-muted);
+            padding: 12px 20px;
+            border-bottom: 2px solid var(--border);
+        }
+
+        td {
+            padding: 14px 20px;
+            border-bottom: 1px solid var(--border);
+            font-size: 0.9rem;
+        }
+
+        tr:last-child td {
+            border-bottom: none;
+        }
+
+        tr:hover td {
+            background-color: #f1f5f9;
+        }
+
+        .temp-badge {
+            font-weight: 600;
+            color: var(--primary);
+        }
+
+        /* Charts */
+        .chart-container {
+            padding: 20px;
+            height: 320px;
+        }
+
+        canvas {
+            width: 100% !important;
+            height: 100% !important;
+        }
+    </style>
+</head>
+
+<body>
+    <header>
+        <h1>Météo Dashboard</h1>
+        <div class="status-badge">
+            <span id="status-dot" class="dot"></span>
+            <span id="status-text">Déconnecté</span>
+        </div>
+    </header>
+
+    <div class="container">
+        <div class="card">
+            <div class="card-header">Données Mensuelles</div>
+            <div class="table-wrapper">
+                <table id="myTable">
+                    <thead>
+                        <tr>
+                            <th>Mois</th>
+                            <th>Max/Min</th>
+                            <th>Pluie</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="charts-group">
+            <div class="card" style="margin-bottom: 24px;">
+                <div class="card-header">Évolution des Températures (°C)</div>
+                <div class="chart-container">
+                    <canvas id="myChart"></canvas>
+                </div>
+            </div>
+            <div class="card">
+                <div class="card-header">Précipitations (Jours de pluie)</div>
+                <div class="chart-container">
+                    <canvas id="myChart1"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@2.8.0"></script>
+    <script>
+        const mois_tab = [];
+        const max_tab = [];
+        const min_tab = [];
+        const pluie_tab = [];
+
+        // Style Global Chart.js
+        Chart.defaults.global.defaultFontFamily = "'Segoe UI', sans-serif";
+        Chart.defaults.global.defaultFontColor = '#64748b';
+
+        const ctxTemp = document.getElementById("myChart").getContext("2d");
+        const chartTemp = new Chart(ctxTemp, {
+            type: "line",
+            data: {
+                labels: mois_tab,
+                datasets: [
+                    {
+                        label: "Temp. Max",
+                        data: max_tab,
+                        backgroundColor: 'rgba(37, 99, 235, 0.1)',
+                        borderColor: "#2563eb",
+                        borderWidth: 3,
+                        pointBackgroundColor: "#fff",
+                        pointBorderWidth: 2,
+                        lineTension: 0.4
+                    },
+                    {
+                        label: "Temp. Min",
+                        data: min_tab,
+                        backgroundColor: 'rgba(148, 163, 184, 0.05)',
+                        borderColor: "#94a3b8",
+                        borderWidth: 2,
+                        borderDash: [5, 5],
+                        fill: true,
+                        lineTension: 0.4
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                legend: { position: 'top', labels: { boxWidth: 12, usePointStyle: true } },
+                scales: {
+                    xAxes: [{ gridLines: { display: false } }],
+                    yAxes: [{ gridLines: { color: '#f1f5f9' }, ticks: { beginAtZero: false, padding: 10 } }]
+                }
+            }
+        });
+
+        const ctxPluie = document.getElementById("myChart1").getContext("2d");
+        const chartPluie = new Chart(ctxPluie, {
+            type: "bar",
+            data: {
+                labels: mois_tab,
+                datasets: [{
+                    label: "Jours de pluie",
+                    data: pluie_tab,
+                    backgroundColor: "#3b82f6",
+                    hoverBackgroundColor: "#2563eb",
+                    borderRadius: 4
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                legend: { display: false },
+                scales: {
+                    xAxes: [{ gridLines: { display: false }, barPercentage: 0.6 }],
+                    yAxes: [{ gridLines: { color: '#f1f5f9' }, ticks: { beginAtZero: true } }]
+                }
+            }
+        });
+
+        // WebSocket Logic
+        const statusText = document.getElementById("status-text");
+        const statusDot = document.getElementById("status-dot");
+
+        const protocol = location.protocol === "https:" ? "wss" : "ws";
+        const ws = new WebSocket(`${protocol}://${location.hostname}:5002`);
+
+        ws.onopen = () => {
+            statusText.textContent = "Connecté en direct";
+            statusDot.className = "dot connected";
+        };
+
+        ws.onmessage = (evt) => {
+            try {
+                const tab = JSON.parse(evt.data);
+
+                mois_tab.push(tab.mois);
+                max_tab.push(Number(tab.tmax));
+                min_tab.push(Number(tab.tmin));
+                pluie_tab.push(Number(tab.pluie));
+
+                const row = `
+                    <tr>
+                        <td style="font-weight:500">${tab.mois}</td>
+                        <td><span class="temp-badge">${tab.tmax}°</span> / <span style="color:var(--text-muted)">${tab.tmin}°</span></td>
+                        <td>
+                            <div style="display:flex; align-items:center; gap:8px">
+                                <span style="width:8px; height:8px; background:#3b82f6; border-radius:50%"></span>
+                                ${tab.pluie} jours
+                            </div>
+                        </td>
+                    </tr>
+                `;
+
+                document.querySelector("#myTable tbody").insertAdjacentHTML("beforeend", row);
+
+                chartTemp.update();
+                chartPluie.update();
+            } catch (error) {
+                console.error("Data error:", error);
+            }
+        };
+
+        ws.onerror = () => {
+            statusText.textContent = "Erreur de connexion";
+            statusDot.className = "dot error";
+        };
+
+        ws.onclose = () => {
+            statusText.textContent = "Connexion fermée";
+            statusDot.className = "dot";
+        };
+    </script>
+</body>
+
+</html>
